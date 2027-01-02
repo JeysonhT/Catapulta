@@ -138,6 +138,22 @@ fn collect(dir: &Path, apps: &mut Vec<StartMenuApp>, seen_paths: &mut HashSet<St
     }
 }
 
+/// Adds extra apps (for example, from the shell AppsFolder) to a scanned list.
+/// Apps already listed by name, empty names and skipped system tools are ignored.
+pub fn merge_extra(apps: &mut Vec<StartMenuApp>, extra: Vec<StartMenuApp>) {
+    let mut seen_names: HashSet<String> = apps.iter().map(|a| a.name.to_lowercase()).collect();
+    for app in extra {
+        let name = app.name.trim();
+        if name.is_empty() || should_skip_name(name) {
+            continue;
+        }
+        if seen_names.insert(name.to_lowercase()) {
+            apps.push(app);
+        }
+    }
+    apps.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+}
+
 /// Lists Start Menu programs from both the user and all-users folders.
 pub fn scan() -> Vec<StartMenuApp> {
     let mut apps = Vec::new();

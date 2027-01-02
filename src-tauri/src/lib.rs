@@ -2,7 +2,11 @@ mod start_menu;
 #[cfg(windows)]
 mod shell;
 
-use std::{collections::HashMap, sync::Mutex};
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use std::path::Path;
@@ -23,6 +27,30 @@ struct LauncherShortcutState(Mutex<Option<String>>);
 #[derive(Default)]
 struct AppIconCache(Mutex<HashMap<String, Option<String>>>);
 
+/// Cached app scan keyed by whether Store apps are included. Re-scanning takes
+/// a while, so the list is reused until it gets old.
+const SCAN_CACHE_TTL: Duration = Duration::from_secs(5 * 60);
+
+#[derive(Default)]
+struct AppScanCache(Mutex<HashMap<bool, (Instant, Vec<start_menu::StartMenuApp>)>>);
+
+/// Encodes RGBA pixels as a PNG data URL.
+fn encode_png_data_url(width: u32, height: u32, pixels: &[u8]) -> Option<String> {
+    let mut png_bytes = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut png_bytes, width, height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(pixels).ok()?;
+    }
+
+    Some(format!(
+        "data:image/png;base64,{}",
+        STANDARD.encode(png_bytes)
+    ))
+}
+
 /// Extracts a file icon and encodes it as a PNG data URL.
 fn extract_icon(path: &str) -> Option<String> {
     let icon = file_icon_provider::get_file_icon(path, 48).ok()?;
@@ -30,19 +58,7 @@ fn extract_icon(path: &str) -> Option<String> {
         return None;
     }
 
-    let mut png_bytes = Vec::new();
-    {
-        let mut encoder = png::Encoder::new(&mut png_bytes, icon.width, icon.height);
-        encoder.set_color(png::ColorType::Rgba);
-        encoder.set_depth(png::BitDepth::Eight);
-        let mut writer = encoder.write_header().ok()?;
-        writer.write_image_data(&icon.pixels).ok()?;
-    }
-
-    Some(format!(
-        "data:image/png;base64,{}",
-        STANDARD.encode(png_bytes)
-    ))
+    encode_png_data_url(icon.width, icon.height, &icon.pixels)
 }
 
 /// Returns the icon of an app or shortcut as a PNG data URL, or null on failure.
@@ -56,9 +72,16 @@ async fn get_app_icon(
         return Ok(cached);
     }
 
-    let result = tauri::async_runtime::spawn_blocking(move || extract_icon(&path))
-        .await
-        .map_err(|e| e.to_string())?;
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        // Store and packaged apps have no file path; ask the shell for the icon.
+        #[cfg(windows)]
+        if shell::aumid_from_path(&path).is_some() {
+            return shell::app_icon(&path);
+        }
+        extract_icon(&path)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
 
     state
         .0
@@ -126,10 +149,45 @@ fn set_global_shortcut(
     Ok(())
 }
 
-/// Returns the programs found in the user and all-users Start Menu folders.
+/// Returns the programs found in the Start Menu folders and optionally the shell AppsFolder.
+/// Runs off the main thread and reuses a recent scan when possible.
 #[tauri::command]
-fn scan_start_menu() -> Vec<start_menu::StartMenuApp> {
-    start_menu::scan()
+async fn scan_start_menu(
+    state: State<'_, AppScanCache>,
+    include_store: bool,
+    refresh: bool,
+) -> Result<Vec<start_menu::StartMenuApp>, String> {
+    if !refresh {
+        if let Some(cached) = state
+            .0
+            .lock()
+            .map_err(|e| e.to_string())?
+            .get(&include_store)
+            .filter(|(at, _)| at.elapsed() < SCAN_CACHE_TTL)
+            .map(|(_, apps)| apps.clone())
+        {
+            return Ok(cached);
+        }
+    }
+
+    let apps = tauri::async_runtime::spawn_blocking(move || {
+        let mut apps = start_menu::scan();
+        // Add Store and packaged apps, which have no shortcut in the Start Menu folders.
+        if include_store {
+            #[cfg(windows)]
+            start_menu::merge_extra(&mut apps, shell::apps_folder_apps());
+        }
+        apps
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+
+    state
+        .0
+        .lock()
+        .map_err(|e| e.to_string())?
+        .insert(include_store, (Instant::now(), apps.clone()));
+    Ok(apps)
 }
 
 /// Opens an application or file with the default Windows handler.
@@ -138,6 +196,11 @@ fn launch_app(app: tauri::AppHandle, path: String) -> Result<(), String> {
     let path = path.trim();
     if path.is_empty() {
         return Err("La ruta esta vacia".into());
+    }
+    // Store and packaged apps are opened by their AppUserModelID, not by a file path.
+    #[cfg(windows)]
+    if let Some(aumid) = shell::aumid_from_path(path) {
+        return shell::launch_app_id(aumid);
     }
     if !Path::new(path).exists() {
         return Err(format!("La ruta no existe: {path}"));
@@ -159,6 +222,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(LauncherShortcutState::default())
         .manage(AppIconCache::default())
+        .manage(AppScanCache::default())
         // Must be the first plugin: a second launch shows the existing window instead.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_launcher(app);

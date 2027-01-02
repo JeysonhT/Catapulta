@@ -71,6 +71,17 @@ export type ScannedApp = {
   path: string;
 };
 
-export function scanStartMenu(): Promise<ScannedApp[]> {
-  return invoke<ScannedApp[]>("scan_start_menu");
+export function scanStartMenu(includeStore: boolean, refresh = false): Promise<ScannedApp[]> {
+  return invoke<ScannedApp[]>("scan_start_menu", { includeStore, refresh });
+}
+
+const STORE_APPS_STORAGE_KEY = "catapulta.storeApps";
+
+/** Store (MSIX) apps are shown by default; the user can turn them off in settings. */
+export function getStoreAppsEnabled(): boolean {
+  return localStorage.getItem(STORE_APPS_STORAGE_KEY) !== "false";
+}
+
+export function storeStoreAppsEnabled(enabled: boolean) {
+  localStorage.setItem(STORE_APPS_STORAGE_KEY, enabled ? "true" : "false");
 }

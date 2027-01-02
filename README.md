@@ -13,7 +13,8 @@ El launcher escanea el Menu Inicio al abrirse:
 - Carpeta del usuario: `%APPDATA%\Microsoft\Windows\Start Menu\Programs`
 - Carpeta global: `%ProgramData%\Microsoft\Windows\Start Menu\Programs`
 
-Toma los accesos directos (`.lnk`) y programas (`.exe`). Omite la carpeta `Startup`, los desinstaladores y las herramientas de administracion de Windows (carpetas `Administrative Tools`, `Windows Tools`, `System Tools` y accesos como el Desfragmentador, el Visor de eventos o el Editor del registro).
+Toma los accesos directos (`.lnk`) y programas (`.exe`). Tambien agrega las apps de Microsoft Store (por ejemplo, WhatsApp): Windows no les crea un acceso directo en esas carpetas, sino que las lista en la carpeta virtual del shell `shell:AppsFolder` con un identificador (AppUserModelID).
+Omite la carpeta `Startup`, los desinstaladores y las herramientas de administracion de Windows (carpetas `Administrative Tools`, `Windows Tools`, `System Tools` y accesos como el Desfragmentador, el Visor de eventos o el Editor del registro).
 Si quieres una de esas herramientas, agregala a mano desde configuraciones.
 Los programas propios agregados en configuraciones aparecen primero.
 
