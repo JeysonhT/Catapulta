@@ -11,15 +11,18 @@
   } from "../lib/shortcut";
   import {
     getHiddenApps,
+    getStoreAppsEnabled,
     getStoredApps,
     nameFromPath,
     storeApps,
     storeHiddenApps,
+    storeStoreAppsEnabled,
     type AppEntry,
     type HiddenApp,
   } from "../lib/apps";
 
   let autostart = $state(false);
+  let storeAppsOn = $state(getStoreAppsEnabled());
   let autostartError = $state("");
   let shortcut = $state(getStoredShortcut());
   let listening = $state(false);
@@ -59,6 +62,11 @@
     }
   }
 
+  function toggleStoreApps() {
+    storeAppsOn = !storeAppsOn;
+    storeStoreAppsEnabled(storeAppsOn);
+  }
+
   async function addApp() {
     appsError = "";
     try {
@@ -66,7 +74,9 @@
         multiple: false,
         directory: false,
         title: "Selecciona una aplicacion",
-        filters: [{ name: "Programas", extensions: ["exe", "lnk", "bat", "cmd"] }],
+        filters: [
+          { name: "Programas", extensions: ["exe", "lnk", "bat", "cmd"] },
+        ],
       });
       if (typeof path !== "string") return;
 
@@ -75,7 +85,10 @@
         return;
       }
 
-      apps = [...apps, { id: crypto.randomUUID(), name: nameFromPath(path), path }];
+      apps = [
+        ...apps,
+        { id: crypto.randomUUID(), name: nameFromPath(path), path },
+      ];
       storeApps(apps);
     } catch (err) {
       appsError = String(err);
@@ -109,7 +122,13 @@
     event.preventDefault();
     event.stopPropagation();
 
-    if (event.key === "Escape" && !event.ctrlKey && !event.altKey && !event.shiftKey && !event.metaKey) {
+    if (
+      event.key === "Escape" &&
+      !event.ctrlKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      !event.metaKey
+    ) {
       stopListening();
       return;
     }
@@ -119,7 +138,8 @@
       // Only modifiers pressed, keep waiting.
       if (["Control", "Alt", "Shift", "Meta", "OS"].includes(event.key)) return;
       status = "error";
-      errorMsg = "Combinacion no valida. Usa Ctrl, Alt o Shift con una letra o numero.";
+      errorMsg =
+        "Combinacion no valida. Usa Ctrl, Alt o Shift con una letra o numero.";
       return;
     }
 
@@ -142,11 +162,15 @@
   <h2 class="text-sm font-semibold text-neutral-200">Configuraciones</h2>
 
   <section class="flex shrink-0 flex-col gap-3">
-    <div class="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5">
+    <div
+      class="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5"
+    >
       <div class="flex items-center justify-between gap-4">
         <div class="min-w-0">
           <p class="text-sm text-neutral-200">Iniciar con Windows</p>
-          <p class="text-xs text-neutral-500">Abre la app en segundo plano al encender el equipo.</p>
+          <p class="text-xs text-neutral-500">
+            Abre la app en segundo plano al encender el equipo.
+          </p>
         </div>
         <button
           type="button"
@@ -170,11 +194,44 @@
       {/if}
     </div>
 
-    <div class="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5">
+    <div
+      class="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5"
+    >
+      <div class="flex items-center justify-between gap-4">
+        <div class="min-w-0">
+          <p class="text-sm text-neutral-200">Apps de Microsoft Store</p>
+          <p class="text-xs text-neutral-500">
+            Incluye apps empaquetadas como MSIX.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={storeAppsOn}
+          aria-label="Apps de Microsoft Store"
+          onclick={toggleStoreApps}
+          class="relative h-5 w-9 shrink-0 rounded-full transition {storeAppsOn
+            ? 'bg-sky-500'
+            : 'bg-neutral-700'}"
+        >
+          <span
+            class="absolute top-0.5 left-0.5 h-4 w-4 rounded-full bg-white transition {storeAppsOn
+              ? 'translate-x-4'
+              : 'translate-x-0'}"
+          ></span>
+        </button>
+      </div>
+    </div>
+
+    <div
+      class="flex flex-col gap-1.5 rounded-lg border border-white/10 bg-white/5 px-3 py-2.5"
+    >
       <div class="flex items-center justify-between gap-4">
         <div class="min-w-0">
           <p class="text-sm text-neutral-200">Atajo del launcher</p>
-          <p class="text-xs text-neutral-500">Muestra u oculta el launcher desde cualquier app.</p>
+          <p class="text-xs text-neutral-500">
+            Muestra u oculta el launcher desde cualquier app.
+          </p>
         </div>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <button
@@ -198,7 +255,8 @@
         <p class="text-[11px] text-red-400">{errorMsg}</p>
       {:else}
         <p class="text-[11px] text-neutral-600">
-          Haz clic en el atajo y presiona la nueva combinacion. Esc para cancelar.
+          Haz clic en el atajo y presiona la nueva combinacion. Esc para
+          cancelar.
         </p>
       {/if}
     </div>

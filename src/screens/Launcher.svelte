@@ -5,6 +5,7 @@
   import AppIcon from "../components/AppIcon.svelte";
   import {
     getHiddenApps,
+    getStoreAppsEnabled,
     getStoredApps,
     launchApp,
     scanStartMenu,
@@ -101,7 +102,7 @@
     const storedNames = new Set(storedApps.map((app) => app.name.toLowerCase()));
     const storedPaths = new Set(storedApps.map((app) => app.path.toLowerCase()));
 
-    scanStartMenu()
+    scanStartMenu(getStoreAppsEnabled())
       .then((found) => {
         scannedApps = found
           .filter(
